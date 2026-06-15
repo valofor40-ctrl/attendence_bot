@@ -177,10 +177,7 @@ async def startwork(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     rec["name"] = name
 
     if rec["clock_in"]:
-        await ctx.bot.send_message(
-            user_id,
-            "⚠️ You are already clocked in. / 您已经打卡上班了。"
-        )
+        await update.message.reply_text("⚠️ You are already clocked in. / 您已经打卡上班了。")
         return
 
     rec["clock_in"]     = now
@@ -219,17 +216,11 @@ async def handle_break(update: Update, ctx: ContextTypes.DEFAULT_TYPE, label: st
     rec["name"] = name
 
     if not rec["clock_in"]:
-        await ctx.bot.send_message(
-            user_id,
-            "❌ You haven't clocked in yet. / 您还未打卡上班。\nUse /startwork first. / 请先使用 /startwork 打卡。"
-        )
+        await update.message.reply_text("❌ You haven't clocked in yet. / 您还未打卡上班。\nUse /startwork first. / 请先使用 /startwork 打卡。")
         return
 
     if rec["active_break"]:
-        await ctx.bot.send_message(
-            user_id,
-            "⚠️ You already have an active break. / 您已有一个进行中的休息。\nUse /back first. / 请先使用 /back 结束休息。"
-        )
+        await update.message.reply_text("⚠️ You already have an active break. / 您已有一个进行中的休息。\nUse /back first. / 请先使用 /back 结束休息。")
         return
 
     rec["active_break"] = {"type": label, "allowed_min": allowed_min, "start": now}
@@ -267,10 +258,7 @@ async def back(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     rec["name"] = name
 
     if not rec["active_break"]:
-        await ctx.bot.send_message(
-            user_id,
-            "ℹ️ You don't have an active break. / 您目前没有进行中的休息。"
-        )
+        await update.message.reply_text("ℹ️ You don't have an active break. / 您目前没有进行中的休息。")
         return
 
     brk          = rec["active_break"]
@@ -319,17 +307,11 @@ async def offwork(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     rec["name"] = name
 
     if not rec["clock_in"]:
-        await ctx.bot.send_message(
-            user_id,
-            "❌ You haven't clocked in today. / 您今天还未打卡上班。"
-        )
+        await update.message.reply_text("❌ You haven't clocked in today. / 您今天还未打卡上班。")
         return
 
     if rec["active_break"]:
-        await ctx.bot.send_message(
-            user_id,
-            "⚠️ You still have an active break! / 您还有一个进行中的休息！\nUse /back first. / 请先使用 /back 结束休息。"
-        )
+        await update.message.reply_text("⚠️ You still have an active break! / 您还有一个进行中的休息！\nUse /back first. / 请先使用 /back 结束休息。")
         return
 
     rec["clock_out"] = now
