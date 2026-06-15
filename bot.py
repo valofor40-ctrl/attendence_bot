@@ -11,7 +11,7 @@ from telegram.ext import (
 # ─────────────────────────────────────────────
 #  CONFIG
 # ─────────────────────────────────────────────
-BOT_TOKEN      = "8517868986:AAET5SjIqmu5ZlKalB6FCK__-3ce9O8vP3M"
+BOT_TOKEN      = "8517868986:AAHLw8OH7SJ5pN8EdLSihspIMGHoGW6tdxM"
 STAFF_GROUP_ID = -5440081061   # 进出报备群组 — staff group
 MGMT_GROUP_ID  = -5135223176   # 进出报备群组(report) — management group
 NEPAL_TZ       = ZoneInfo("Asia/Kathmandu")
@@ -141,15 +141,15 @@ def build_report(name, rec, now):
         break_lines = "  None\n"
 
     report = (
-        f"📋 *Daily Attendance Report*\n"
+        f"📋 *Daily Attendance Report / 每日考勤报告*\n"
         f"━━━━━━━━━━━━━━━━━━\n"
         f"👤 *{name}*\n"
         f"📅 {now.strftime('%A, %d %B %Y')}\n\n"
-        f"🟢 Clock In:  {fmt_time(rec['clock_in'])}\n"
-        f"🔴 Clock Out: {fmt_time(now)}\n\n"
-        f"☕ Breaks:\n{break_lines}\n"
-        f"⏸ Total Break Time:  {duration_str(break_sec)}\n"
-        f"💼 Total Working Hours: *{duration_str(working_sec)}*\n"
+        f"🟢 Clock In / 上班打卡:  {fmt_time(rec['clock_in'])}\n"
+        f"🔴 Clock Out / 下班打卡: {fmt_time(now)}\n\n"
+        f"☕ Breaks / 休息:\n{break_lines}\n"
+        f"⏸ Total Break Time / 总休息时间:  {duration_str(break_sec)}\n"
+        f"💼 Total Working Hours / 总工作时间: *{duration_str(working_sec)}*\n"
         f"━━━━━━━━━━━━━━━━━━"
     )
     return report, working_sec
@@ -198,8 +198,8 @@ async def startwork(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     await ctx.bot.send_message(
         STAFF_GROUP_ID,
-        f"✅ *{name}* clocked in at *{fmt_time(now)}*" +
-        (f"\n⚠️ Late — expected by {WORK_START.strftime('%I:%M %p')}" if is_late else ""),
+        f"✅ *{name}* clocked in at / 打卡上班时间: *{fmt_time(now)}*" +
+        (f"\n⚠️ Late / 迟到 — expected by / 预计时间: {WORK_START.strftime('%I:%M %p')}" if is_late else ""),
         parse_mode="Markdown"
     )
 
@@ -234,9 +234,14 @@ async def handle_break(update: Update, ctx: ContextTypes.DEFAULT_TYPE, label: st
     rec["active_break"] = {"type": label, "allowed_min": allowed_min, "start": now}
     save_data()
 
+    from datetime import timedelta
+    return_time = now + timedelta(minutes=allowed_min)
+
     await ctx.bot.send_message(
         STAFF_GROUP_ID,
-        f"🔵 *{name}* started {label} at *{fmt_time(now)}*",
+        f"🔵 *{name}* started / 开始 {label} at / 于 *{fmt_time(now)}*\n"
+        f"Estimated time / 预计时间: {allowed_min} minutes / 分钟\n"
+        f"⏱ Please return by / 请于 *{fmt_time(return_time)}* 前返回",
         parse_mode="Markdown"
     )
 
@@ -276,18 +281,21 @@ async def back(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     save_data()
 
     back_msg = (
-        f"🔙 *{name}* returned to desk after {brk['type']}\n"
-        f"⏱ Duration: {duration_str(duration_sec)}"
+        f"🔙 *{name}* returned to desk / 已返回座位 after / 休息后 {brk['type']}\n"
+        f"⏱ Duration / 时长: {duration_str(duration_sec)}"
     )
 
     if over > 2:
-        back_msg += f"\n⚠️ *Over limit by {int(over)} minutes!* (allowed: {brk['allowed_min']}m)"
+        back_msg += (
+            f"\n⚠️ *Over limit / 超时 by {int(over)} minutes / 分钟!*"
+            f" (allowed / 允许: {brk['allowed_min']}m)"
+        )
         await ctx.bot.send_message(STAFF_GROUP_ID, back_msg, parse_mode="Markdown")
         await ctx.bot.send_message(
             MGMT_GROUP_ID,
-            f"⚠️ *Break Overrun Alert*\n"
+            f"⚠️ *Break Overrun Alert / 超时警告*\n"
             f"👤 {name}\n"
-            f"📌 {brk['type']} — allowed {brk['allowed_min']}m, took {int(duration_m)}m\n"
+            f"📌 {brk['type']} — allowed / 允许: {brk['allowed_min']}m, took / 实际: {int(duration_m)}m\n"
             f"📅 {now.strftime('%d %b %Y')}",
             parse_mode="Markdown"
         )
@@ -402,10 +410,10 @@ async def remind_clockout(ctx: ContextTypes.DEFAULT_TYPE):
         names = "\n".join(f"  • {n}" for n in still_in)
         await ctx.bot.send_message(
             STAFF_GROUP_ID,
-            f"🔔 *Clock-Out Reminder*\n"
-            f"The following members have not clocked out yet:\n\n"
+            f"🔔 *Clock-Out Reminder / 下班提醒*\n"
+            f"The following members have not clocked out yet / 以下员工尚未下班打卡:\n\n"
             f"{names}\n\n"
-            f"_Please use /offwork to clock out._",
+            f"_Please use /offwork to clock out / 请使用 /offwork 下班打卡_",
             parse_mode="Markdown"
         )
 
@@ -441,8 +449,8 @@ async def auto_clockout(ctx: ContextTypes.DEFAULT_TYPE):
             # Staff group — auto clock-out notice
             await ctx.bot.send_message(
                 STAFF_GROUP_ID,
-                f"🤖 *Auto Clock-Out*\n"
-                f"_{name} was automatically clocked out at {fmt_time(now)}_\n\n"
+                f"🤖 *Auto Clock-Out / 自动下班打卡*\n"
+                f"_{name} was automatically clocked out / 已自动下班打卡 at / 于 {fmt_time(now)}_\n\n"
                 + report,
                 parse_mode="Markdown"
             )
