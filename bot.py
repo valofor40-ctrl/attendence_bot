@@ -167,28 +167,16 @@ HELP_TEXT = (
 )
 
 
-# ── Private chat guard ──────────────────────
-async def is_private(update: Update) -> bool:
-    """Returns True only if message is from a private chat (DM to bot)."""
-    return update.effective_chat.type == "private"
-
-
 # ── /start and /help ────────────────────────
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    if not await is_private(update):
-        return
     await update.message.reply_text(HELP_TEXT, parse_mode="Markdown")
 
 async def help_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    if not await is_private(update):
-        return
     await update.message.reply_text(HELP_TEXT, parse_mode="Markdown")
 
 
 # ── CLOCK IN ────────────────────────────────
 async def startwork(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    if not await is_private(update):
-        return
     user = update.effective_user
     user_id = user.id
     name = user.full_name
@@ -237,8 +225,6 @@ async def startwork(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 # ── BREAKS ──────────────────────────────────
 async def handle_break(update: Update, ctx: ContextTypes.DEFAULT_TYPE, label: str, allowed_min: int):
-    if not await is_private(update):
-        return
     user = update.effective_user
     user_id = user.id
     name = user.full_name
@@ -282,8 +268,6 @@ async def food(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 # ── BACK AT DESK ────────────────────────────
 async def back(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    if not await is_private(update):
-        return
     user = update.effective_user
     user_id = user.id
     name = user.full_name
@@ -329,8 +313,6 @@ async def back(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 # ── CLOCK OUT ───────────────────────────────
 async def offwork(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    if not await is_private(update):
-        return
     user = update.effective_user
     user_id = user.id
     name = user.full_name
