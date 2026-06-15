@@ -11,7 +11,7 @@ from telegram.ext import (
 # ─────────────────────────────────────────────
 #  CONFIG
 # ─────────────────────────────────────────────
-BOT_TOKEN      = "8517868986:AAHLw8OH7SJ5pN8EdLSihspIMGHoGW6tdxM"
+BOT_TOKEN      = "8517868986:AAET5SjIqmu5ZlKalB6FCK__-3ce9O8vP3M"
 STAFF_GROUP_ID = -5440081061   # 进出报备群组 — staff group
 MGMT_GROUP_ID  = -5135223176   # 进出报备群组(report) — management group
 NEPAL_TZ       = ZoneInfo("Asia/Kathmandu")
