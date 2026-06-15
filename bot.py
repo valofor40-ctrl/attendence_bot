@@ -90,6 +90,9 @@ def load_data():
 
 # Load existing data on startup
 attendance = load_data()
+
+# Collects each worker's day as they clock out — sent as one summary at 10 PM
+daily_summary = {}
 print(f"✅ Loaded {len(attendance)} attendance record(s) from file.")
 
 
@@ -327,30 +330,62 @@ async def offwork(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     rec["clock_out"] = now
     report, working_sec = build_report(name, rec, now)
+
+    # Save to daily summary before clearing record
+    daily_summary[user_id] = {
+        "name": name,
+        "clock_in": rec["clock_in"],
+        "clock_out": now,
+        "working_sec": working_sec,
+        "auto": False
+    }
     save_data()
 
     # Staff group — full report
     await ctx.bot.send_message(STAFF_GROUP_ID, report, parse_mode="Markdown")
     await update.message.reply_text(report + "\n\n✅ Good night! See you tomorrow.", parse_mode="Markdown")
 
-    # Management — summary always sent at clock-out
-    short_note = ""
-    if working_sec < WORK_HOURS * 3600:
-        short_by = duration_str(WORK_HOURS * 3600 - working_sec)
-        short_note = f"\n⚠️ Short by {short_by}"
-
-    await ctx.bot.send_message(
-        MGMT_GROUP_ID,
-        f"📋 *End of Day Summary*\n"
-        f"👤 {name}\n"
-        f"🟢 In: {fmt_time(rec['clock_in'])}  🔴 Out: {fmt_time(now)}\n"
-        f"💼 Worked: {duration_str(working_sec)}{short_note}\n"
-        f"📅 {now.strftime('%d %b %Y')}",
-        parse_mode="Markdown"
-    )
-
     attendance[user_id] = {}
     save_data()
+
+
+# ── SCHEDULED: 10:15 PM — end of day summary to management ──
+async def send_daily_summary(ctx: ContextTypes.DEFAULT_TYPE):
+    now = datetime.now(NEPAL_TZ)
+    if not daily_summary:
+        await ctx.bot.send_message(
+            MGMT_GROUP_ID,
+            f"📋 *End of Day Summary*\n"
+            f"📅 {now.strftime('%A, %d %B %Y')}\n\n"
+            f"No staff clocked in today.",
+            parse_mode="Markdown"
+        )
+        return
+
+    lines = []
+    for rec in daily_summary.values():
+        worked = duration_str(rec["working_sec"])
+        short = ""
+        if rec["working_sec"] < WORK_HOURS * 3600:
+            short_by = duration_str(WORK_HOURS * 3600 - rec["working_sec"])
+            short = f" ⚠️ short by {short_by}"
+        auto = " 🤖 auto" if rec["auto"] else ""
+        lines.append(
+            f"👤 *{rec['name']}*\n"
+            f"   🟢 {fmt_time(rec['clock_in'])}  🔴 {fmt_time(rec['clock_out'])}{auto}\n"
+            f"   💼 {worked}{short}"
+        )
+
+    summary = (
+        f"📋 *End of Day Summary*\n"
+        f"📅 {now.strftime('%A, %d %B %Y')}\n"
+        f"━━━━━━━━━━━━━━━━━━\n\n"
+        + "\n\n".join(lines) +
+        f"\n\n━━━━━━━━━━━━━━━━━━\n"
+        f"Total staff: {len(daily_summary)}"
+    )
+    await ctx.bot.send_message(MGMT_GROUP_ID, summary, parse_mode="Markdown")
+    daily_summary.clear()
 
 
 # ── SCHEDULED: 9:45 AM — missing clock-in check ──
@@ -408,30 +443,23 @@ async def auto_clockout(ctx: ContextTypes.DEFAULT_TYPE):
 
             rec["clock_out"] = now
             report, working_sec = build_report(name, rec, now)
+
+            # Save to daily summary
+            daily_summary[user_id] = {
+                "name": name,
+                "clock_in": rec["clock_in"],
+                "clock_out": now,
+                "working_sec": working_sec,
+                "auto": True
+            }
             save_data()
 
-            # Staff group — full auto clock-out report
+            # Staff group — auto clock-out notice
             await ctx.bot.send_message(
                 STAFF_GROUP_ID,
                 f"🤖 *Auto Clock-Out*\n"
                 f"_{name} was automatically clocked out at {fmt_time(now)}_\n\n"
                 + report,
-                parse_mode="Markdown"
-            )
-
-            # Management — alert with summary
-            short_note = ""
-            if working_sec < WORK_HOURS * 3600:
-                short_by = duration_str(WORK_HOURS * 3600 - working_sec)
-                short_note = f"\n⚠️ Short by {short_by}"
-
-            await ctx.bot.send_message(
-                MGMT_GROUP_ID,
-                f"🤖 *Auto Clock-Out Alert*\n"
-                f"👤 {name} forgot to clock out\n"
-                f"🟢 In: {fmt_time(rec['clock_in'])}  🔴 Out: {fmt_time(now)} (auto)\n"
-                f"💼 Worked: {duration_str(working_sec)}{short_note}\n"
-                f"📅 {now.strftime('%d %b %Y')}",
                 parse_mode="Markdown"
             )
 
@@ -456,6 +484,7 @@ def main():
     jq.run_daily(check_missing_clockin, time=time(9,  45, tzinfo=NEPAL_TZ), name="missing_clockin")
     jq.run_daily(remind_clockout,       time=time(21, 15, tzinfo=NEPAL_TZ), name="remind_clockout")
     jq.run_daily(auto_clockout,         time=time(22,  0, tzinfo=NEPAL_TZ), name="auto_clockout")
+    jq.run_daily(send_daily_summary,    time=time(22, 15, tzinfo=NEPAL_TZ), name="daily_summary")
 
     print("✅ Attendance Bot is running... Press Ctrl+C to stop.")
     app.run_polling()
