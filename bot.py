@@ -9,9 +9,9 @@ from telegram.ext import Application, CommandHandler, ContextTypes
 # ─────────────────────────────────────────────
 #  CONFIG — replace BOT_TOKEN with your token!
 # ─────────────────────────────────────────────
-BOT_TOKEN      = "8517868986:AAET5SjIqmu5ZlKalB6FCK__-3ce9O8vP3M"
-STAFF_GROUP_ID = -5440081061   # 进出报备群组 — staff group
-MGMT_GROUP_ID  = -5135223176   # 进出报备群组(report) — management group
+BOT_TOKEN      = "YOUR_BOT_TOKEN_HERE"
+STAFF_GROUP_ID = -5440081061
+MGMT_GROUP_ID  = -5135223176
 NEPAL_TZ       = ZoneInfo("Asia/Kathmandu")
 DATA_FILE      = "attendance_data.json"
 WORK_START     = time(9, 15)
@@ -23,59 +23,82 @@ logging.basicConfig(
     level=logging.INFO
 )
 
+attendance    = {}
+daily_summary = {}
 
-# ── Data persistence ─────────────────────────
+
 def save_data():
-    serializable = {}
-    for uid, rec in attendance.items():
-        r = rec.copy()
-        if r.get("clock_in"):  r["clock_in"]  = r["clock_in"].isoformat()
-        if r.get("clock_out"): r["clock_out"] = r["clock_out"].isoformat()
-        breaks = []
-        for b in r.get("breaks", []):
-            bc = b.copy()
-            if bc.get("start"): bc["start"] = bc["start"].isoformat()
-            if bc.get("end"):   bc["end"]   = bc["end"].isoformat()
-            breaks.append(bc)
-        r["breaks"] = breaks
-        if r.get("active_break"):
-            ab = r["active_break"].copy()
-            if ab.get("start"): ab["start"] = ab["start"].isoformat()
-            r["active_break"] = ab
-        serializable[str(uid)] = r
-    with open(DATA_FILE, "w") as f:
-        json.dump(serializable, f, indent=2)
+    try:
+        serializable = {}
+        for uid, rec in attendance.items():
+            r = {
+                "name":      rec.get("name", ""),
+                "clock_in":  rec["clock_in"].isoformat()  if rec.get("clock_in")  else None,
+                "clock_out": rec["clock_out"].isoformat() if rec.get("clock_out") else None,
+                "breaks":    [],
+                "active_break": None,
+            }
+            for b in rec.get("breaks", []):
+                r["breaks"].append({
+                    "type":        b.get("type", ""),
+                    "allowed_min": b.get("allowed_min", 0),
+                    "start":       b["start"].isoformat() if b.get("start") else None,
+                    "end":         b["end"].isoformat()   if b.get("end")   else None,
+                })
+            if rec.get("active_break"):
+                ab = rec["active_break"]
+                r["active_break"] = {
+                    "type":        ab.get("type", ""),
+                    "allowed_min": ab.get("allowed_min", 0),
+                    "start":       ab["start"].isoformat() if ab.get("start") else None,
+                }
+            serializable[str(uid)] = r
+        with open(DATA_FILE, "w") as f:
+            json.dump(serializable, f, indent=2)
+    except Exception as e:
+        logging.error(f"Save error: {e}")
 
 
 def load_data():
+    global attendance
     if not os.path.exists(DATA_FILE):
-        return {}
-    with open(DATA_FILE, "r") as f:
-        raw = json.load(f)
-    result = {}
-    for uid, r in raw.items():
-        if r.get("clock_in"):  r["clock_in"]  = datetime.fromisoformat(r["clock_in"])
-        if r.get("clock_out"): r["clock_out"] = datetime.fromisoformat(r["clock_out"])
-        breaks = []
-        for b in r.get("breaks", []):
-            if b.get("start"): b["start"] = datetime.fromisoformat(b["start"])
-            if b.get("end"):   b["end"]   = datetime.fromisoformat(b["end"])
-            breaks.append(b)
-        r["breaks"] = breaks
-        if r.get("active_break"):
-            ab = r["active_break"]
-            if ab.get("start"): ab["start"] = datetime.fromisoformat(ab["start"])
-            r["active_break"] = ab
-        result[int(uid)] = r
-    return result
+        print("No data file found, starting fresh.")
+        return
+    try:
+        with open(DATA_FILE, "r") as f:
+            raw = json.load(f)
+        for uid, r in raw.items():
+            rec = {
+                "name":         r.get("name", ""),
+                "clock_in":     datetime.fromisoformat(r["clock_in"])  if r.get("clock_in")  else None,
+                "clock_out":    datetime.fromisoformat(r["clock_out"]) if r.get("clock_out") else None,
+                "breaks":       [],
+                "active_break": None,
+            }
+            for b in r.get("breaks", []):
+                rec["breaks"].append({
+                    "type":        b.get("type", ""),
+                    "allowed_min": b.get("allowed_min", 0),
+                    "start":       datetime.fromisoformat(b["start"]) if b.get("start") else None,
+                    "end":         datetime.fromisoformat(b["end"])   if b.get("end")   else None,
+                })
+            if r.get("active_break"):
+                ab = r["active_break"]
+                rec["active_break"] = {
+                    "type":        ab.get("type", ""),
+                    "allowed_min": ab.get("allowed_min", 0),
+                    "start":       datetime.fromisoformat(ab["start"]) if ab.get("start") else None,
+                }
+            attendance[int(uid)] = rec
+        print(f"✅ Loaded {len(attendance)} record(s) from file.")
+    except Exception as e:
+        logging.error(f"Load error: {e}. Starting fresh.")
+        attendance = {}
 
 
-attendance    = load_data()
-daily_summary = {}
-print(f"✅ Loaded {len(attendance)} attendance record(s) from file.")
+load_data()
 
 
-# ── Helpers ──────────────────────────────────
 def get_record(user_id):
     if user_id not in attendance:
         attendance[user_id] = {
@@ -86,36 +109,46 @@ def get_record(user_id):
 
 
 def fmt_time(dt):
-    if not dt: return "—"
-    if dt.tzinfo is None: dt = dt.replace(tzinfo=NEPAL_TZ)
+    if not dt:
+        return "—"
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=NEPAL_TZ)
     return dt.strftime("%I:%M %p")
 
 
 def duration_str(seconds):
-    h, m = int(seconds // 3600), int((seconds % 3600) // 60)
+    seconds = max(0, seconds)
+    h = int(seconds // 3600)
+    m = int((seconds % 3600) // 60)
     return f"{h}h {m}m" if h else f"{m}m"
 
 
 def build_report(name, rec, now):
     total_sec   = (now - rec["clock_in"]).total_seconds()
-    break_sec   = sum((b["end"] - b["start"]).total_seconds() for b in rec["breaks"] if "end" in b)
-    working_sec = total_sec - break_sec
+    break_sec   = sum(
+        (b["end"] - b["start"]).total_seconds()
+        for b in rec["breaks"] if b.get("end") and b.get("start")
+    )
+    working_sec = max(0, total_sec - break_sec)
+
     break_lines = ""
     for b in rec["breaks"]:
-        if "end" in b:
-            break_lines += f"  • {b['type']}: {duration_str((b['end']-b['start']).total_seconds())}\n"
+        if b.get("start") and b.get("end"):
+            d = (b["end"] - b["start"]).total_seconds()
+            break_lines += f"  • {b['type']}: {duration_str(d)}\n"
     if not break_lines:
         break_lines = "  None / 无\n"
+
     report = (
-        f"📋 *Daily Attendance Report / 每日考勤报告*\n"
+        f"📋 *Daily Report / 每日考勤报告*\n"
         f"━━━━━━━━━━━━━━━━━━\n"
         f"👤 *{name}*\n"
         f"📅 {now.strftime('%A, %d %B %Y')}\n\n"
-        f"🟢 Clock In / 上班打卡:  {fmt_time(rec['clock_in'])}\n"
-        f"🔴 Clock Out / 下班打卡: {fmt_time(now)}\n\n"
+        f"🟢 Clock In / 上班: {fmt_time(rec['clock_in'])}\n"
+        f"🔴 Clock Out / 下班: {fmt_time(now)}\n\n"
         f"☕ Breaks / 休息:\n{break_lines}\n"
-        f"⏸ Total Break / 总休息:  {duration_str(break_sec)}\n"
-        f"💼 Total Working / 总工时: *{duration_str(working_sec)}*\n"
+        f"⏸ Total Break / 总休息: {duration_str(break_sec)}\n"
+        f"💼 Total Work / 总工时: *{duration_str(working_sec)}*\n"
         f"━━━━━━━━━━━━━━━━━━"
     )
     return report, working_sec
@@ -129,8 +162,8 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         "🔴 /offwork — Clock out / 下班打卡\n"
         "🚽 /toiletshort — Short toilet break 10m\n"
         "🚽 /toiletlong — Long toilet break 20m\n"
-        "🍽 /food — Food break 30m / 用餐休息\n"
-        "🔙 /back — End current break / 结束休息",
+        "🍽 /food — Food break 30m / 用餐\n"
+        "🔙 /back — End break / 结束休息",
         parse_mode="Markdown"
     )
 
@@ -144,7 +177,7 @@ async def startwork(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     rec["name"] = name
 
     if rec["clock_in"]:
-        await update.message.reply_text("⚠️ You are already clocked in. / 您已经打卡上班了。")
+        await update.message.reply_text("⚠️ Already clocked in. / 您已打卡上班。")
         return
 
     rec["clock_in"]     = now
@@ -163,9 +196,9 @@ async def startwork(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if is_late:
         await ctx.bot.send_message(
             MGMT_GROUP_ID,
-            f"⚠️ *Late Clock-In / 迟到提醒*\n"
+            f"⚠️ *Late Clock-In / 迟到*\n"
             f"👤 {name}\n"
-            f"🕐 Clocked in / 打卡时间: {fmt_time(now)}\n"
+            f"🕐 In / 打卡: {fmt_time(now)}\n"
             f"📌 Expected / 应到: {WORK_START.strftime('%I:%M %p')}",
             parse_mode="Markdown"
         )
@@ -180,10 +213,10 @@ async def handle_break(update: Update, ctx: ContextTypes.DEFAULT_TYPE, label: st
     rec["name"] = name
 
     if not rec["clock_in"]:
-        await update.message.reply_text("❌ Please clock in first. / 请先打卡上班。\n/startwork")
+        await update.message.reply_text("❌ Clock in first. / 请先打卡上班。 Use /startwork")
         return
     if rec["active_break"]:
-        await update.message.reply_text("⚠️ You have an active break. / 您有进行中的休息。\nUse /back first.")
+        await update.message.reply_text("⚠️ Active break exists. / 有进行中的休息。 Use /back first.")
         return
 
     rec["active_break"] = {"type": label, "allowed_min": allowed_min, "start": now}
@@ -201,13 +234,13 @@ async def handle_break(update: Update, ctx: ContextTypes.DEFAULT_TYPE, label: st
 
 
 async def toiletshort(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    await handle_break(update, ctx, "🚽 Short Toilet Break / 短暂如厕", 10)
+    await handle_break(update, ctx, "🚽 Short Toilet / 短暂如厕", 10)
 
 async def toiletlong(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    await handle_break(update, ctx, "🚽 Long Toilet Break / 长时间如厕", 20)
+    await handle_break(update, ctx, "🚽 Long Toilet / 长时间如厕", 20)
 
 async def food(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    await handle_break(update, ctx, "🍽 Food Break / 用餐休息", 30)
+    await handle_break(update, ctx, "🍽 Food Break / 用餐", 30)
 
 
 async def back(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -233,20 +266,19 @@ async def back(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     save_data()
 
     back_msg = (
-        f"🔙 *{name}* returned / 已返回座位\n"
+        f"🔙 *{name}* returned / 已返回\n"
         f"📌 {brk['type']}\n"
         f"⏱ Duration / 时长: {duration_str(duration_sec)}"
     )
     if over > 2:
-        back_msg += f"\n⚠️ *Over limit / 超时 by {int(over)} min!* (allowed / 允许: {brk['allowed_min']}m)"
+        back_msg += f"\n⚠️ *Over / 超时 {int(over)} min!* (allowed / 允许: {brk['allowed_min']}m)"
         await ctx.bot.send_message(STAFF_GROUP_ID, back_msg, parse_mode="Markdown")
         await ctx.bot.send_message(
             MGMT_GROUP_ID,
-            f"⚠️ *Break Overrun / 超时警告*\n"
+            f"⚠️ *Break Overrun / 超时*\n"
             f"👤 {name}\n"
             f"📌 {brk['type']}\n"
-            f"✅ Allowed / 允许: {brk['allowed_min']}m\n"
-            f"❌ Took / 实际: {int(duration_m)}m\n"
+            f"✅ Allowed / 允许: {brk['allowed_min']}m  ❌ Took / 实际: {int(duration_m)}m\n"
             f"📅 {now.strftime('%d %b %Y')}",
             parse_mode="Markdown"
         )
@@ -263,10 +295,10 @@ async def offwork(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     rec["name"] = name
 
     if not rec["clock_in"]:
-        await update.message.reply_text("❌ You haven't clocked in. / 您还未打卡上班。")
+        await update.message.reply_text("❌ Not clocked in. / 未打卡上班。")
         return
     if rec["active_break"]:
-        await update.message.reply_text("⚠️ End your break first. / 请先结束休息。\n/back")
+        await update.message.reply_text("⚠️ End break first. / 请先结束休息。 /back")
         return
 
     rec["clock_out"] = now
@@ -300,9 +332,9 @@ async def remind_clockout(ctx: ContextTypes.DEFAULT_TYPE):
     if still_in:
         await ctx.bot.send_message(
             STAFF_GROUP_ID,
-            f"🔔 *Clock-Out Reminder / 下班提醒*\nNot yet clocked out / 尚未下班打卡:\n\n" +
+            f"🔔 *Clock-Out Reminder / 下班提醒*\n\n" +
             "\n".join(f"  • {n}" for n in still_in) +
-            "\n\n_Use /offwork to clock out / 请使用 /offwork 下班打卡_",
+            "\n\n_Use /offwork / 请使用 /offwork_",
             parse_mode="Markdown"
         )
 
@@ -313,7 +345,7 @@ async def auto_clockout(ctx: ContextTypes.DEFAULT_TYPE):
         if rec.get("clock_in") and not rec.get("clock_out"):
             name = rec.get("name", f"User {user_id}")
             if rec.get("active_break"):
-                brk = rec["active_break"]
+                brk        = rec["active_break"]
                 brk["end"] = now
                 rec["breaks"].append(brk)
                 rec["active_break"] = None
@@ -326,7 +358,7 @@ async def auto_clockout(ctx: ContextTypes.DEFAULT_TYPE):
             save_data()
             await ctx.bot.send_message(
                 STAFF_GROUP_ID,
-                f"🤖 *Auto Clock-Out / 自动下班*\n_{name} at / 于 {fmt_time(now)}_\n\n" + report,
+                f"🤖 *Auto Clock-Out / 自动下班*\n_{name} — {fmt_time(now)}_\n\n" + report,
                 parse_mode="Markdown"
             )
             attendance[user_id] = {}
@@ -345,12 +377,16 @@ async def send_daily_summary(ctx: ContextTypes.DEFAULT_TYPE):
     lines = []
     for rec in daily_summary.values():
         worked = duration_str(rec["working_sec"])
-        short  = f"\n   ⚠️ Short / 不足: {duration_str(WORK_HOURS*3600 - rec['working_sec'])}" if rec["working_sec"] < WORK_HOURS*3600 else ""
+        short  = f"\n   ⚠️ Short / 不足: {duration_str(WORK_HOURS*3600 - rec['working_sec'])}" if rec["working_sec"] < WORK_HOURS * 3600 else ""
         auto   = " 🤖" if rec["auto"] else ""
-        lines.append(f"👤 *{rec['name']}*{auto}\n   🟢 {fmt_time(rec['clock_in'])}  🔴 {fmt_time(rec['clock_out'])}\n   💼 {worked}{short}")
+        lines.append(
+            f"👤 *{rec['name']}*{auto}\n"
+            f"   🟢 {fmt_time(rec['clock_in'])}  🔴 {fmt_time(rec['clock_out'])}\n"
+            f"   💼 {worked}{short}"
+        )
     await ctx.bot.send_message(
         MGMT_GROUP_ID,
-        f"📋 *End of Day Summary / 每日总结*\n📅 {now.strftime('%A, %d %B %Y')}\n━━━━━━━━━━━━━━━━━━\n\n" +
+        f"📋 *End of Day / 每日总结*\n📅 {now.strftime('%A, %d %B %Y')}\n━━━━━━━━━━━━━━━━━━\n\n" +
         "\n\n".join(lines) +
         f"\n\n━━━━━━━━━━━━━━━━━━\nTotal / 总员工: {len(daily_summary)}",
         parse_mode="Markdown"
