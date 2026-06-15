@@ -212,15 +212,6 @@ async def startwork(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             f"📌 Expected by {WORK_START.strftime('%I:%M %p')}",
             parse_mode="Markdown"
         )
-        await update.message.reply_text(
-            f"✅ Clocked in at *{fmt_time(now)}*\n⚠️ You are late!",
-            parse_mode="Markdown"
-        )
-    else:
-        await update.message.reply_text(
-            f"✅ Clocked in at *{fmt_time(now)}*. Have a great shift!",
-            parse_mode="Markdown"
-        )
 
 
 # ── BREAKS ──────────────────────────────────
@@ -248,12 +239,7 @@ async def handle_break(update: Update, ctx: ContextTypes.DEFAULT_TYPE, label: st
         f"🔵 *{name}* started {label} at *{fmt_time(now)}*",
         parse_mode="Markdown"
     )
-    await update.message.reply_text(
-        f"{label} started at *{fmt_time(now)}*\n"
-        f"⏱ Please return within *{allowed_min} minutes*.\n"
-        f"Use /back when you return.",
-        parse_mode="Markdown"
-    )
+
 
 
 async def toiletshort(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -308,7 +294,6 @@ async def back(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     else:
         await ctx.bot.send_message(STAFF_GROUP_ID, back_msg, parse_mode="Markdown")
 
-    await update.message.reply_text(back_msg, parse_mode="Markdown")
 
 
 # ── CLOCK OUT ───────────────────────────────
@@ -343,7 +328,6 @@ async def offwork(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     # Staff group — full report
     await ctx.bot.send_message(STAFF_GROUP_ID, report, parse_mode="Markdown")
-    await update.message.reply_text(report + "\n\n✅ Good night! See you tomorrow.", parse_mode="Markdown")
 
     attendance[user_id] = {}
     save_data()
