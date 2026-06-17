@@ -9,7 +9,7 @@ from telegram.ext import Application, CommandHandler, ContextTypes
 # ─────────────────────────────────────────────
 #  CONFIG — replace BOT_TOKEN with your token!
 # ─────────────────────────────────────────────
-BOT_TOKEN      = "YOUR_BOT_TOKEN_HERE"
+BOT_TOKEN      = "8517868986:AAET5SjIqmu5ZlKalB6FCK__-3ce9O8vP3M"
 STAFF_GROUP_ID = -1004459073738
 MGMT_GROUP_ID  = -5135223176
 NEPAL_TZ       = ZoneInfo("Asia/Kathmandu")
