@@ -9,7 +9,7 @@ from telegram.ext import Application, CommandHandler, ContextTypes
 # ─────────────────────────────────────────────
 #  CONFIG — replace BOT_TOKEN with your token!
 # ─────────────────────────────────────────────
-BOT_TOKEN      = "8517868986:AAET5SjIqmu5ZlKalB6FCK__-3ce9O8vP3M"
+BOT_TOKEN      = "YOUR_BOT_TOKEN_HERE"
 STAFF_GROUP_ID = -1004459073738
 MGMT_GROUP_ID  = -5135223176
 NEPAL_TZ       = ZoneInfo("Asia/Kathmandu")
@@ -100,11 +100,17 @@ load_data()
 
 
 def get_record(user_id):
+    defaults = {
+        "name": "", "clock_in": None, "clock_out": None,
+        "breaks": [], "active_break": None,
+    }
     if user_id not in attendance:
-        attendance[user_id] = {
-            "name": "", "clock_in": None, "clock_out": None,
-            "breaks": [], "active_break": None,
-        }
+        attendance[user_id] = defaults.copy()
+    else:
+        # Ensure all keys exist (handles empty {} records left after clock-out)
+        for key, val in defaults.items():
+            if key not in attendance[user_id]:
+                attendance[user_id][key] = val
     return attendance[user_id]
 
 
@@ -176,7 +182,7 @@ async def startwork(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     rec     = get_record(user_id)
     rec["name"] = name
 
-    if rec["clock_in"]:
+    if rec.get("clock_in"):
         await update.message.reply_text("⚠️ Already clocked in. / 您已打卡上班。")
         return
 
@@ -310,7 +316,7 @@ async def offwork(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     }
     save_data()
     await ctx.bot.send_message(STAFF_GROUP_ID, report, parse_mode="Markdown")
-    attendance[user_id] = {}
+    attendance[user_id] = {"name": name, "clock_in": None, "clock_out": None, "breaks": [], "active_break": None}
     save_data()
 
 
@@ -361,7 +367,7 @@ async def auto_clockout(ctx: ContextTypes.DEFAULT_TYPE):
                 f"🤖 *Auto Clock-Out / 自动下班*\n_{name} — {fmt_time(now)}_\n\n" + report,
                 parse_mode="Markdown"
             )
-            attendance[user_id] = {}
+            attendance[user_id] = {"name": name, "clock_in": None, "clock_out": None, "breaks": [], "active_break": None}
             save_data()
 
 
